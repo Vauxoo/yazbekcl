@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import logging
 import os
 from datetime import timedelta
 
@@ -9,6 +10,9 @@ from odoo.exceptions import ValidationError
 from odoo.tools import urls
 
 from odoo.addons.payment_getnet_webcheckout_cl import const
+
+
+_logger = logging.getLogger(__name__)
 
 
 class PaymentProvider(models.Model):
@@ -118,7 +122,24 @@ class PaymentProvider(models.Model):
     def _build_request_headers(self, *args, **kwargs):
         if self.code != const.PROVIDER_CODE:
             return super()._build_request_headers(*args, **kwargs)
-        return {'Accept': 'application/json', 'Content-Type': 'application/json'}
+        return {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'User-Agent': 'Odoo-GetnetWebCheckout/1.0',
+        }
+
+    def _log_request(self, method, url, payload, *, reference=None):
+        if self.code != const.PROVIDER_CODE:
+            return super()._log_request(method, url, payload, reference=reference)
+        # Odoo's generic logger formats nested payloads before its masking filter.
+        # Getnet requests contain credentials, buyer details and the shopper's IP.
+        return super()._log_request(method, url, None, reference=reference)
+
+    def _log_response(self, response, *, reference=None):
+        if self.code != const.PROVIDER_CODE:
+            return super()._log_response(response, reference=reference)
+        # The session query can include buyer details and checkout URLs.
+        _logger.info('Getnet response: HTTP %s; transaction %s.', response.status_code, reference)
 
     def _parse_response_error(self, response):
         if self.code != const.PROVIDER_CODE:
@@ -126,7 +147,9 @@ class PaymentProvider(models.Model):
         try:
             body = response.json()
         except ValueError:
-            return response.text
+            return _('Getnet returned a non-JSON response (HTTP %s).', response.status_code)
+        if not isinstance(body, dict):
+            return _('Getnet returned an invalid response (HTTP %s).', response.status_code)
         status = body.get('status', {}) if isinstance(body, dict) else {}
-        return status.get('message') or body.get('message') or response.text
+        return status.get('message') or body.get('message') or _('Getnet rejected the request.')
 
