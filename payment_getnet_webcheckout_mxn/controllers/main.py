@@ -48,6 +48,18 @@ class GetCheckoutController(http.Controller):
                 ('reference', '=', reference),
             ], limit=1)
             if tx_sudo:
+                # Serialize callbacks for the same order (including distinct payment
+                # attempts) before deciding whether to create an accounting payment.
+                order_ids = sorted(tx_sudo.sale_order_ids.ids)
+                if order_ids:
+                    request.env.cr.execute(
+                        'SELECT id FROM sale_order WHERE id IN %s ORDER BY id FOR UPDATE',
+                        [tuple(order_ids)],
+                    )
+                request.env.cr.execute(
+                    'SELECT id FROM payment_transaction WHERE id = %s FOR UPDATE', [tx_sudo.id],
+                )
+                tx_sudo.invalidate_recordset()
                 tx_sudo._process(const.PROVIDER_CODE, payment_data)
                 tx_sudo._getcheckout_mxn_post_process_done_transaction()
                 return request.make_response('')

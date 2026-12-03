@@ -162,7 +162,17 @@ class PaymentTransaction(models.Model):
     def _apply_updates(self, payment_data):
         if self.provider_code != const.PROVIDER_CODE:
             return super()._apply_updates(payment_data)
+        self.ensure_one()
         response = (payment_data.get('response') or '').lower()
+        folio = str(payment_data.get('foliocpagos') or '').strip()
+        if self.state == 'done':
+            # Never overwrite a confirmed payment with an old denial or with a
+            # second, distinct approval. Repeat delivery of the same folio is safe.
+            if response == 'approved' and folio != (self.getcheckout_folio or ''):
+                raise ValidationError(_('Get Checkout: llegó otro folio para una transacción confirmada; requiere revisión.'))
+            return
+        if response == 'approved':
+            self._getcheckout_validate_approval(payment_data, folio)
         values = {
             'getcheckout_id_url': payment_data.get('id_url') or self.getcheckout_id_url,
             'getcheckout_folio': str(payment_data.get('foliocpagos') or ''),
@@ -177,11 +187,51 @@ class PaymentTransaction(models.Model):
             values['provider_reference'] = str(payment_data['foliocpagos'])
         self.write(values)
         if response == 'approved':
-            self._set_done(state_message=_('Pago aprobado por Get Checkout.'))
+            self._set_done(
+                state_message=_('Pago aprobado por Get Checkout.'),
+                extra_allowed_states=('cancel',),
+            )
         elif response == 'denied':
             self._set_canceled(state_message=payment_data.get('nb_error') or _('Pago rechazado por Get Checkout.'))
         else:
             self._set_error(payment_data.get('nb_error') or _('Respuesta no reconocida de Get Checkout.'))
+
+    def _getcheckout_validate_approval(self, payment_data, folio):
+        """Fail closed for incomplete approvals and possible duplicate payments."""
+        self.ensure_one()
+        if str(payment_data.get('reference') or '') != self.reference:
+            raise ValidationError(_('Get Checkout: referencia incorrecta.'))
+        if str(payment_data.get('cd_response') or '') != '00' or not folio:
+            raise ValidationError(_('Get Checkout: aprobación sin código 00 o folio.'))
+        if not payment_data.get('auth'):
+            raise ValidationError(_('Get Checkout: aprobación sin autorización.'))
+        try:
+            amount = Decimal(str(payment_data.get('amount') or ''))
+            if not amount.is_finite() or amount <= 0 or self.currency_id.compare_amounts(float(amount), self.amount):
+                raise ValueError('invalid amount')
+        except (ValueError, ArithmeticError, OverflowError):
+            raise ValidationError(_('Get Checkout: importe de aprobación inválido o distinto.'))
+        received_link = str(payment_data.get('id_url') or '')
+        if self.getcheckout_id_url and received_link != self.getcheckout_id_url:
+            raise ValidationError(_('Get Checkout: la liga no coincide con la transacción.'))
+        duplicates = self.search([
+            ('id', '!=', self.id), ('provider_code', '=', const.PROVIDER_CODE),
+            ('company_id', '=', self.company_id.id), ('getcheckout_folio', '=', folio),
+        ], limit=1)
+        if duplicates:
+            raise ValidationError(_('Get Checkout: el folio ya pertenece a otra transacción.'))
+        if self.sale_order_ids and self.search([
+            ('id', '!=', self.id), ('company_id', '=', self.company_id.id),
+            ('sale_order_ids', 'in', self.sale_order_ids.ids), ('state', '=', 'done'),
+        ], limit=1):
+            raise ValidationError(_('Get Checkout: el pedido ya tiene otra transacción confirmada; requiere revisión.'))
+        if 'account.payment' in self.env and not self.payment_id:
+            existing = self.env['account.payment'].sudo().search([
+                ('company_id', '=', self.company_id.id), ('memo', 'ilike', folio),
+                ('state', '!=', 'canceled'),
+            ], limit=1)
+            if existing:
+                raise ValidationError(_('Get Checkout: existe un pago con el mismo folio; vincúlalo después de revisar.'))
 
     def _getcheckout_customer_payment_message(self, payment_data):
         """Return a customer-safe explanation without exposing MIT internals."""
