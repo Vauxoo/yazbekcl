@@ -9,6 +9,8 @@
                 <group name="getnet_credentials" invisible="code != 'getnet'" groups="base.group_system">
                     <field name="getnet_login"/>
                     <field name="getnet_secret_key" password="True"/>
+                    <field name="getnet_test_url" placeholder="https://checkout.test.getnet.cl"/>
+                    <field name="getnet_production_url" placeholder="https://checkout.getnet.cl"/>
                     <field name="getnet_session_expiration_minutes"/>
                     <div class="text-muted" colspan="2">
                         <span class="o_form_label">URL de notificación (webhook)</span>

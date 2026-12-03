@@ -4,6 +4,7 @@ import hmac
 import logging
 import os
 from datetime import timedelta
+from urllib.parse import unquote, urlsplit
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
@@ -30,6 +31,16 @@ class PaymentProvider(models.Model):
         string='Getnet Secret Key', required_if_provider=const.PROVIDER_CODE, copy=False,
         groups='base.group_system', password=True,
     )
+    getnet_test_url = fields.Char(
+        string='URL base de pruebas', default=const.TEST_API_BASE_URL,
+        groups='base.group_system',
+        help='Dirección base HTTPS del ambiente de pruebas, sin /api/session.',
+    )
+    getnet_production_url = fields.Char(
+        string='URL base de producción', default=const.PRODUCTION_API_BASE_URL,
+        groups='base.group_system',
+        help='Dirección base HTTPS del ambiente de producción, sin /api/session.',
+    )
     getnet_session_expiration_minutes = fields.Integer(
         string='Checkout session duration (minutes)', default=15, required_if_provider=const.PROVIDER_CODE,
         help='Getnet requires at least 5 minutes. The recommended value is 15 minutes.',
@@ -42,6 +53,29 @@ class PaymentProvider(models.Model):
                 raise ValidationError(_('Getnet Login and Secret Key are required before enabling Getnet.'))
             if provider.getnet_session_expiration_minutes < 6:
                 raise ValidationError(_('Use at least 6 minutes to allow for network delay.'))
+
+    @api.constrains('code', 'getnet_test_url', 'getnet_production_url')
+    def _check_getnet_urls(self):
+        for provider in self.filtered(lambda p: p.code == const.PROVIDER_CODE):
+            for url in (provider.getnet_test_url, provider.getnet_production_url):
+                if url:
+                    provider._getnet_validate_base_url(url)
+
+    def _getnet_validate_base_url(self, value):
+        """Accept an HTTPS base URL without credentials, query or path traversal."""
+        message = _('Introduce una URL base HTTPS válida, sin usuario, contraseña, parámetros ni fragmentos.')
+        if not isinstance(value, str) or not value or any(ord(c) <= 32 or c == '\\' for c in value):
+            raise ValidationError(message)
+        try:
+            parsed = urlsplit(value)
+            hostname, port = parsed.hostname, parsed.port
+        except ValueError as error:
+            raise ValidationError(message) from error
+        if (parsed.scheme != 'https' or not hostname or port == 0 or parsed.username is not None
+                or parsed.password is not None or parsed.query or parsed.fragment
+                or any(segment in ('.', '..') for segment in unquote(parsed.path).split('/'))):
+            raise ValidationError(message)
+        return value.rstrip('/')
 
     def _compute_feature_support_fields(self):
         super()._compute_feature_support_fields()
@@ -87,7 +121,11 @@ class PaymentProvider(models.Model):
 
     def _getnet_api_base_url(self):
         self.ensure_one()
-        return const.TEST_API_BASE_URL if self.state == 'test' else const.PRODUCTION_API_BASE_URL
+        if self.state == 'test':
+            value = self.getnet_test_url or const.TEST_API_BASE_URL
+        else:
+            value = self.getnet_production_url or const.PRODUCTION_API_BASE_URL
+        return self._getnet_validate_base_url(value)
 
     def _getnet_get_urls(self):
         self.ensure_one()
