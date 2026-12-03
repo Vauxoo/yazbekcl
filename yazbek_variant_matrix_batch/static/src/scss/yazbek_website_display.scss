@@ -8,7 +8,7 @@ html[data-yazbek-show-availability="0"] {
 }
 
 // Scoped to the explicitly enabled product price container.
-.yazbek-has-grouped-prices > :not(.yazbek-grouped-prices) { display: none !important; }
+.o_wsale_product_page .yazbek-native-price-hidden { display: none !important; }
 .yazbek-grouped-prices {
     display: flex; flex-wrap: wrap; gap: 10px; max-width: 610px; width: 100%; margin-bottom: 1rem;
     &[hidden] { display: none; }

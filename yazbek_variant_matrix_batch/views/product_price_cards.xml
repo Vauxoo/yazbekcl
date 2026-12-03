@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <template id="product_grouped_price_cards" inherit_id="website_sale.product" name="Yazbek: tarjetas Blanco y Colores">
-        <xpath expr="//div[@name='product_price_container']" position="inside">
+        <xpath expr="//*[@id='product_details']" position="inside">
             <div t-if="website.yazbek_grouped_price_cards" class="yazbek-grouped-prices" hidden="hidden"
                  t-att-data-currency-rounding="website.currency_id.rounding"
                  t-att-data-currency="website.currency_id.name"
                  t-att-data-tax-label="'Precios con impuestos incluidos' if website.show_line_subtotals_tax_selection == 'tax_included' else 'Precios sin impuestos incluidos'"
-                 aria-live="polite"/>
+                 aria-live="polite"></div>
         </xpath>
     </template>
 </odoo>

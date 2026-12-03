@@ -652,7 +652,10 @@ class YazbekVariantMatrix extends Interaction {
             container.append(card);
         }
         container.hidden = false;
-        container.parentElement.classList.add('yazbek-has-grouped-prices');
+        const nativePrice = this.el.querySelector("[name='product_price_container'], .product_price");
+        if (nativePrice && !nativePrice.contains(container)) {
+            nativePrice.classList.add('yazbek-native-price-hidden');
+        }
         this._groupedCardsSource = this._batchPrices;
         this._updateGroupedCardActiveState(this._groupedCardTarget || {pricelistName: 'Menudeo'}, this._groupedCardLoading);
     }
