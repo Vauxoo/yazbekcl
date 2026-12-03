@@ -2,6 +2,7 @@
 import { Interaction } from "@web/public/interaction";
 import { registry } from "@web/core/registry";
 import { rpc } from "@web/core/network/rpc";
+import { getPriceGroups } from "./yazbek_price_groups";
 class YazbekVariantMatrix extends Interaction {
     static selector = ".o_wsale_product_page #product_details";
     async start() {
@@ -9,6 +10,8 @@ class YazbekVariantMatrix extends Interaction {
         this._infoCache = new Map();
         // Almacén de precios y stock por lista, obtenido en bloques de 25.
         this._batchPrices = new Map();
+        this._variantPriceGroups = new Map();
+        this._groupedCardsSource = null;
         this._batchPromise = null;
         this._batchTemplateId = 0;
         this._batchRequests = 0;
@@ -496,6 +499,7 @@ class YazbekVariantMatrix extends Interaction {
         target,
         loading = false
     ) {
+        this._updateGroupedCardActiveState(target, loading);
         const card =
             document.querySelector(
                 "#yazbek-price-card"
@@ -587,6 +591,70 @@ class YazbekVariantMatrix extends Interaction {
             isWholesale
                 ? "#ffffff"
                 : "#f3f6fa";
+    }
+
+    _updateGroupedCardActiveState(target, loading = false) {
+        this._groupedCardTarget = target;
+        this._groupedCardLoading = loading;
+        const container = this.el.querySelector('.yazbek-grouped-prices');
+        for (const column of container?.querySelectorAll('[data-tariff]') || []) {
+            const active = !target.special && column.dataset.tariff ===
+                (target.pricelistName === 'Mayoreo' ? 'wholesale' : 'retail');
+            column.classList.toggle('is-active', active);
+            column.classList.toggle('is-loading', loading);
+            column.querySelector('.yazbek-your-price').hidden = !active;
+        }
+    }
+    _renderGroupedPriceCards() {
+        const container = this.el.querySelector('.yazbek-grouped-prices');
+        if (!container || !this._batchPrices.size) return;
+        if (this._groupedCardsSource === this._batchPrices) return;
+        const config = this._pricingConfig;
+        const groups = this._isSpecialCustomerPricelist()
+            ? [{key: "prices", label: "PRECIOS", retail: 0, wholesale: 0}]
+            : getPriceGroups(this._batchPrices, this._variantPriceGroups,
+            Number(config.retailPricelistId), Number(config.wholesalePricelistId),
+            Number(container.dataset.currencyRounding));
+        if (!this._isSpecialCustomerPricelist() && groups.every(group => !(group.retail > 0) && !(group.wholesale > 0))) return;
+        container.replaceChildren();
+        for (const group of groups) {
+            const card = document.createElement('section');
+            card.className = 'yazbek-price-group';
+            const header = document.createElement('h3');
+            header.className = 'yazbek-price-group-title';
+            const dot = document.createElement('span');
+            dot.className = 'yazbek-price-dot ' + (group.key === 'white' ? 'is-white' : '');
+            header.append(dot, document.createTextNode(group.label));
+            card.append(header);
+            const tariffs = document.createElement('div');
+            tariffs.className = 'yazbek-price-tariffs';
+            for (const [key, title, range] of [['retail', 'MENUDEO', '1 a 11 piezas'], ['wholesale', 'MAYOREO', 'Desde 12 piezas']]) {
+                const column = document.createElement('div');
+                column.dataset.tariff = key;
+                for (const [className, text] of [
+                    ['yazbek-tariff-title', title], ['yazbek-tariff-range', range],
+                    ['yazbek-price-from', 'Desde'],
+                    ['yazbek-price-amount', group[key] > 0 ? this._formatPrice(group[key]) : '—'],
+                    ['yazbek-price-unit', container.dataset.currency + ' por pieza'],
+                    ['yazbek-your-price', '✓ Tu precio'],
+                ]) {
+                    const line = document.createElement('span');
+                    line.className = className;
+                    line.textContent = text;
+                    column.append(line);
+                }
+                tariffs.append(column);
+            }
+            const footer = document.createElement('div');
+            footer.className = 'yazbek-price-tax';
+            footer.textContent = container.dataset.taxLabel;
+            card.append(tariffs, footer);
+            container.append(card);
+        }
+        container.hidden = false;
+        container.parentElement.classList.add('yazbek-has-grouped-prices');
+        this._groupedCardsSource = this._batchPrices;
+        this._updateGroupedCardActiveState(this._groupedCardTarget || {pricelistName: 'Menudeo'}, this._groupedCardLoading);
     }
 
     _getReferencePriceFromCells(
@@ -688,6 +756,7 @@ class YazbekVariantMatrix extends Interaction {
     _updateReferencePriceCard(
         wrapper
     ) {
+        this._renderGroupedPriceCards();
         const card =
             document.querySelector(
                 "#yazbek-price-card"
@@ -1430,6 +1499,7 @@ class YazbekVariantMatrix extends Interaction {
         }
         this._batchPromise = (async () => {
             const full = new Map(pricelistIds.map(id => [id, new Map()]));
+            const groups = new Map();
             let nextChunk = 0;
             // Máximo 2 requests de 25 variantes, sin crear 198 XHR.
             const worker = async () => {
@@ -1455,6 +1525,9 @@ class YazbekVariantMatrix extends Interaction {
                     if (!result || result.error || !result.prices) {
                         throw new Error(`Yazbek batch: ${result?.error || "sin datos"}`);
                     }
+                    for (const item of chunk) {
+                        groups.set(item.product_id, result.variantGroups?.[String(item.product_id)] || "unknown");
+                    }
                     for (const plId of pricelistIds) {
                         const prices = result.prices[String(plId)];
                         if (!prices) {
@@ -1477,6 +1550,7 @@ class YazbekVariantMatrix extends Interaction {
             this._batchTemplateId = templateId;
             this._batchPriceMode = this._saleMode;
             this._batchPrices = full;
+            this._variantPriceGroups = groups;
             this._referencePriceCache.clear();
             for (const plId of pricelistIds) {
                 let minPrice = Infinity;
@@ -1949,6 +2023,24 @@ class YazbekVariantMatrix extends Interaction {
                 ptavIds:
                     variant.ptavIds,
             };
+        }
+        if (!Object.keys(matrix).length && this.el.querySelector('.yazbek-grouped-prices')) {
+            // Products without matrix axes reuse the same batch loader; no per-variant RPC.
+            const references = document.createElement('div');
+            for (const variant of variants) {
+                const input = document.createElement('input');
+                input.className = 'yazbek-matrix-qty';
+                input.dataset.productId = String(variant.productId);
+                references.append(input);
+            }
+            try {
+                await this._ensureBatchPrices(references, templateId);
+                this._renderGroupedPriceCards();
+                this._updateGroupedCardActiveState(this._getPricingTarget(references));
+            } catch (error) {
+                console.error('Yazbek: referencias no disponibles', error);
+            }
+            return;
         }
         await this._renderMatrix(
             [...colors.values()],

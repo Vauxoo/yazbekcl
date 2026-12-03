@@ -30,3 +30,8 @@ class Website(models.Model):
         required=True,
         help="Elige los formatos de compra disponibles en la matriz de variantes de este sitio.",
     )
+
+    yazbek_grouped_price_cards = fields.Boolean(
+        string="Tarjetas de precios por color", default=False,
+        help="Mostrar referencias Blanco/Colores en la ficha con matriz de este sitio.",
+    )
