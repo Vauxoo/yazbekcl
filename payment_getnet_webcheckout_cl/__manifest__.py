@@ -1,6 +1,6 @@
 {
     'name': 'Getnet / Santander Web Checkout',
-    'version': '19.0.1.0.10',
+    'version': '19.0.1.0.11',
     'category': 'Accounting/Payment Providers',
     'summary': 'Getnet Chile Web Checkout payment provider',
     'description': 'Redirect payment provider for Getnet / Santander Web Checkout in Chile.',
@@ -9,6 +9,7 @@
         'views/payment_provider_views.xml',
         'views/payment_transaction_views.xml',
         'views/payment_getnet_templates.xml',
+        'views/payment_form_templates.xml',
         'data/payment_provider_data.xml',
         'data/ir_cron_data.xml',
     ],
