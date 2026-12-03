@@ -29,7 +29,7 @@ class PaymentProvider(models.Model):
     )
     getnet_secret_key = fields.Char(
         string='Getnet Secret Key', required_if_provider=const.PROVIDER_CODE, copy=False,
-        groups='base.group_system', password=True,
+        groups='base.group_system',
     )
     getnet_test_url = fields.Char(
         string='URL base de pruebas', default=const.TEST_API_BASE_URL,
