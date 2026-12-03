@@ -651,11 +651,15 @@ class YazbekVariantMatrix extends Interaction {
             card.append(tariffs, footer);
             container.append(card);
         }
-        container.hidden = false;
         const nativePrice = this.el.querySelector("[name='product_price_container'], .product_price");
+        const matrix = this.el.querySelector('.yazbek-pricing-status');
         if (nativePrice && !nativePrice.contains(container)) {
+            nativePrice.before(container);
             nativePrice.classList.add('yazbek-native-price-hidden');
+        } else if (matrix && !matrix.contains(container)) {
+            matrix.before(container);
         }
+        container.hidden = false;
         this._groupedCardsSource = this._batchPrices;
         this._updateGroupedCardActiveState(this._groupedCardTarget || {pricelistName: 'Menudeo'}, this._groupedCardLoading);
     }
