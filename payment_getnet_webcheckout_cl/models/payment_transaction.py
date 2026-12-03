@@ -142,11 +142,14 @@ class PaymentTransaction(models.Model):
             _logger.warning('Getnet returned an unexpected reference for transaction %s.', self.reference)
             return False
         if response.get('status', {}).get('status') == 'APPROVED':
-            payments = response.get('payment') or []
-            if not payments or payments[-1].get('status', {}).get('status') != 'APPROVED' or not payments[-1].get('amount', {}).get('from'):
-                _logger.warning('Getnet approval has no verifiable approved payment for %s.', self.reference)
+            payment = self._getnet_find_approved_payment(response)
+            if not payment or not payment.get('amount', {}).get('from'):
+                _logger.warning('Getnet approval has no unique verifiable payment for %s.', self.reference)
                 return False
-            amount_data = payments[-1]['amount']['from']
+            if payment.get('reference') not in (None, expected_reference):
+                _logger.warning('Getnet approved payment has an unexpected reference for %s.', self.reference)
+                return False
+            amount_data = payment['amount']['from']
             try:
                 amount = float(amount_data['total'])
             except (KeyError, TypeError, ValueError, OverflowError):
@@ -201,11 +204,22 @@ class PaymentTransaction(models.Model):
     def _extract_amount_data(self, payment_data):
         if self.provider_code != const.PROVIDER_CODE:
             return super()._extract_amount_data(payment_data)
-        payments = payment_data.get('payment') or []
-        if not payments or payment_data.get('status', {}).get('status') != 'APPROVED':
+        if payment_data.get('status', {}).get('status') != 'APPROVED':
             return None
-        amount = payments[-1].get('amount', {}).get('from', {})
+        payment = self._getnet_find_approved_payment(payment_data)
+        if not payment:
+            return None
+        amount = payment.get('amount', {}).get('from', {})
         return {'amount': float(amount.get('total', 0)), 'currency_code': amount.get('currency')}
+
+    def _getnet_find_approved_payment(self, payment_data):
+        """Select a single approved attempt without assuming Getnet's array order."""
+        payments = payment_data.get('payment') or []
+        if not isinstance(payments, list):
+            return None
+        approved = [payment for payment in payments if isinstance(payment, dict)
+                    and (payment.get('status') or {}).get('status') == 'APPROVED']
+        return approved[0] if len(approved) == 1 else None
 
     def _apply_updates(self, payment_data):
         if self.provider_code != const.PROVIDER_CODE:
@@ -214,7 +228,13 @@ class PaymentTransaction(models.Model):
         status_code = status.get('status')
         message = status.get('message') or ''
         payments = payment_data.get('payment') or []
-        payment = payments[-1] if payments else {}
+        if status_code == 'APPROVED':
+            payment = self._getnet_find_approved_payment(payment_data)
+            if not payment:
+                _logger.warning('Getnet session for %s has no unique approved payment.', self.reference)
+                return
+        else:
+            payment = payments[-1] if isinstance(payments, list) and payments else {}
         audit_values = self._getnet_audit_values(status, payment)
         if audit_values:
             self.write(audit_values)
