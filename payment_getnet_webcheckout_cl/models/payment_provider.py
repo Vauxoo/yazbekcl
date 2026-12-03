@@ -59,6 +59,20 @@ class PaymentProvider(models.Model):
             return super()._get_default_payment_method_codes()
         return const.DEFAULT_PAYMENT_METHOD_CODES
 
+    def _getnet_ensure_accounting_payment_method(self):
+        """Use Odoo's provider-specific inbound payment method and configured journal."""
+        self.ensure_one()
+        if not self.journal_id:
+            raise ValidationError(_('Configura el diario bancario del proveedor Getnet antes de posprocesar pagos.'))
+        self._setup_payment_method(const.PROVIDER_CODE)
+        self._ensure_payment_method_line()
+        lines = self.journal_id.inbound_payment_method_line_ids.filtered(
+            lambda line: line.payment_provider_id == self
+        )
+        if len(lines) != 1:
+            raise ValidationError(_('Se requiere una línea de pago entrante de Getnet en el diario configurado.'))
+        return lines
+
     def _get_supported_currencies(self):
         currencies = super()._get_supported_currencies()
         if self.code == const.PROVIDER_CODE:

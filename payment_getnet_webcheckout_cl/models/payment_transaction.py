@@ -1,4 +1,7 @@
 from datetime import timedelta
+import json
+import math
+import re
 import uuid
 from urllib.parse import urlencode
 
@@ -18,6 +21,15 @@ class PaymentTransaction(models.Model):
     getnet_request_id = fields.Char(string='Getnet Request ID', copy=False, readonly=True, index=True)
     getnet_internal_reference = fields.Char(string='Getnet Internal Reference', copy=False, readonly=True)
     getnet_receipt = fields.Char(string='Getnet Receipt', copy=False, readonly=True)
+    getnet_authorization = fields.Char(string='Getnet Authorization', copy=False, readonly=True)
+    getnet_card_type = fields.Char(string='Getnet Card Type', copy=False, readonly=True)
+    getnet_card_brand = fields.Char(string='Getnet Card Brand', copy=False, readonly=True)
+    getnet_card_last_digits = fields.Char(string='Getnet Card Last Four Digits', copy=False, readonly=True)
+    getnet_response_code = fields.Char(string='Getnet Response Code', copy=False, readonly=True)
+    getnet_audit_json = fields.Text(
+        string='Getnet Audit', copy=False, readonly=True, groups='base.group_system',
+        help='Resumen limitado de la respuesta; no contiene datos personales ni números de tarjeta completos.',
+    )
     getnet_reference = fields.Char(string='Getnet Merchant Reference', copy=False, readonly=True, index=True)
     getnet_process_url = fields.Char(string='Getnet Checkout URL', copy=False, readonly=True)
 
@@ -134,7 +146,50 @@ class PaymentTransaction(models.Model):
             if not payments or payments[-1].get('status', {}).get('status') != 'APPROVED' or not payments[-1].get('amount', {}).get('from'):
                 _logger.warning('Getnet approval has no verifiable approved payment for %s.', self.reference)
                 return False
+            amount_data = payments[-1]['amount']['from']
+            try:
+                amount = float(amount_data['total'])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                _logger.warning('Getnet returned an invalid payment amount for %s.', self.reference)
+                return False
+            if (not math.isfinite(amount) or amount_data.get('currency') != self.currency_id.name
+                    or self.currency_id.compare_amounts(amount, self.amount)):
+                _logger.warning('Getnet amount or currency does not match transaction %s.', self.reference)
+                return False
         self._process(const.PROVIDER_CODE, response)
+        if self.state == 'done' and not self.is_post_processed:
+            try:
+                # Keep the verified approval even if accounting needs configuration.
+                with self.env.cr.savepoint():
+                    self.with_company(self.company_id)._post_process()
+            except Exception:
+                _logger.exception('Getnet transaction %s could not be post-processed; Odoo will retry.', self.reference)
+        return True
+
+    def _post_process(self):
+        """Prepare Getnet accounting, then use Odoo's standard Sales/Accounting flow."""
+        getnet_done = self.filtered(lambda tx: tx.provider_code == const.PROVIDER_CODE and tx.state == 'done')
+        others = self - getnet_done
+        if others:
+            super(PaymentTransaction, others)._post_process()
+        for tx in getnet_done.sorted('id'):
+            # Browser, webhook and scheduled job can arrive at the same time.
+            self.env.cr.execute('SELECT id FROM payment_transaction WHERE id = %s FOR UPDATE', [tx.id])
+            self.env.cr.execute('SELECT id FROM payment_provider WHERE id = %s FOR UPDATE', [tx.provider_id.id])
+            tx.invalidate_recordset(['state', 'is_post_processed', 'payment_id'])
+            if tx.state != 'done' or tx.is_post_processed:
+                continue
+            tx.provider_id._getnet_ensure_accounting_payment_method()
+            super(PaymentTransaction, tx.with_company(tx.company_id))._post_process()
+
+    def action_getnet_retry_postprocessing(self):
+        self.ensure_one()
+        if not self.env.user.has_group('base.group_system'):
+            raise ValidationError(_('Solo un administrador puede reintentar el posprocesamiento.'))
+        if self.provider_code != const.PROVIDER_CODE or self.state != 'done':
+            raise ValidationError(_('Solo se puede posprocesar una transacción Getnet confirmada.'))
+        if not self.is_post_processed:
+            self.with_company(self.company_id)._post_process()
         return True
 
     @api.model
@@ -160,14 +215,14 @@ class PaymentTransaction(models.Model):
         message = status.get('message') or ''
         payments = payment_data.get('payment') or []
         payment = payments[-1] if payments else {}
-        values = {
-            'getnet_internal_reference': str(payment.get('internalReference') or ''),
-            'getnet_receipt': payment.get('receipt') or '',
-        }
-        if payment.get('internalReference'):
-            values['provider_reference'] = str(payment['internalReference'])
-        self.write(values)
+        audit_values = self._getnet_audit_values(status, payment)
+        if audit_values:
+            self.write(audit_values)
         if status_code == 'APPROVED':
+            # _process has already validated the amount; only retain non-sensitive receipt data.
+            values = self._getnet_receipt_values(payment)
+            if values:
+                self.write(values)
             self._set_done(state_message=message)
         elif status_code in ('OK', 'PENDING'):
             self._set_pending(state_message=message)
@@ -177,6 +232,59 @@ class PaymentTransaction(models.Model):
             _logger.warning('Getnet reports a refund for %s; reconcile it manually in Odoo.', self.reference)
         else:
             self._set_error(_('Unexpected Getnet payment status: %s', status_code))
+
+    def _getnet_receipt_values(self, payment):
+        """Extract only verified, minimal receipt information from an approved payment."""
+        if payment.get('status', {}).get('status') != 'APPROVED':
+            return {}
+        values = {}
+        internal_reference = payment.get('internalReference')
+        if internal_reference:
+            values.update({
+                'getnet_internal_reference': str(internal_reference),
+                'provider_reference': str(internal_reference),
+            })
+        for source, target in (
+            ('receipt', 'getnet_receipt'),
+            ('authorization', 'getnet_authorization'),
+            ('paymentMethodName', 'getnet_card_brand'),
+        ):
+            if payment.get(source):
+                values[target] = str(payment[source])[:80]
+        processor_fields = payment.get('processorFields') or []
+        if not isinstance(processor_fields, list):
+            return values
+        items = {item.get('keyword'): item.get('value') for item in processor_fields if isinstance(item, dict)}
+        card_type = {'C': 'Crédito', 'R': 'Débito', 'P': 'Prepago'}.get(items.get('cardType'))
+        if card_type:
+            values['getnet_card_type'] = card_type
+        last_digits = items.get('lastDigits')
+        if isinstance(last_digits, str) and len(last_digits) == 4 and all(c in '0123456789' for c in last_digits):
+            values['getnet_card_last_digits'] = last_digits
+        return values
+
+    def _getnet_audit_values(self, status, payment):
+        """Keep an allowlisted summary rather than the raw provider response."""
+        status_code = status.get('status')
+        if status_code not in ('APPROVED', 'PENDING', 'REJECTED', 'FAILED', 'REFUNDED', 'OK'):
+            return {}
+        reason = str(status.get('reason') or '')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,20}', reason):
+            reason = ''
+        audit = {
+            'estado': status_code,
+            'codigo': reason,
+            'request_id': self.getnet_request_id or '',
+            'referencia_comercio': self.getnet_reference or '',
+            'moneda': self.currency_id.name,
+            'importe': self.amount,
+        }
+        details = self._getnet_receipt_values(payment)
+        for field in ('getnet_internal_reference', 'getnet_receipt', 'getnet_authorization',
+                      'getnet_card_type', 'getnet_card_brand', 'getnet_card_last_digits'):
+            if field in details:
+                audit[field.removeprefix('getnet_')] = details[field]
+        return {'getnet_response_code': reason, 'getnet_audit_json': json.dumps(audit, ensure_ascii=False, indent=2)}
 
     def _getnet_cron_update_pending_transactions(self):
         """Daily contingency reconciliation recommended by Getnet's integration manual."""
