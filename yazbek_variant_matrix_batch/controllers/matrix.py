@@ -166,7 +166,20 @@ class YazbekVariantMatrixBatch(Controller):
         web_ctx = website.with_context(request.env.context)
         now = fields.Date.context_today(template)
 
-        response = {'prices': {str(pl_id): {} for pl_id in list_ids}}
+        # Metadata shares the existing batches; never quote prices in QWeb.
+        variant_groups = {}
+        for product in products:
+            values = product.with_context(lang='en_US').product_template_attribute_value_ids
+            colors = values.filtered(lambda v: v.attribute_id.display_type == 'color' or 'color' in v.attribute_id.name.strip().casefold() or v.attribute_id.name.strip().casefold() == 'colour')
+            variant_groups[str(product.id)] = (
+                'prices' if not colors else
+                'white' if len(colors) == 1 and colors.name.strip().casefold() in ('blanco', 'white') else
+                'colors' if len(colors) == 1 else 'unknown'
+            )
+        response = {
+            'prices': {str(pl_id): {} for pl_id in list_ids},
+            'variantGroups': variant_groups,
+        }
         try:
             for pricelist in pricelists:
                 # Cambio exclusivamente local al request HTTP. Nunca se mutan

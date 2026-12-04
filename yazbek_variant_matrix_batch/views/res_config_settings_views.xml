@@ -6,6 +6,7 @@
         <field name="inherit_id" ref="website_sale_stock.res_config_settings_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//setting[@id='product_availability_setting']" position="after">
+                <setting id="yazbek_grouped_price_cards_setting" string="Tarjetas de precios por color" help="Muestra los precios desde de Menudeo y Mayoreo en las fichas de este sitio. Separa Blanco y Colores cuando sus mínimos difieren."><field name="yazbek_grouped_price_cards"/></setting>
                 <setting id="yazbek_price_decimals_setting"
                          string="Precio con decimales"
                          help="Mostrar dos decimales o precios enteros en las páginas de tienda de este sitio. No modifica los importes reales.">
