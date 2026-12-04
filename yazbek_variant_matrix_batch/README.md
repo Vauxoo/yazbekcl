@@ -1,4 +1,4 @@
-# Yazbek Matrix Batch v19.0.1.2.1 — Odoo 19 Enterprise
+# Yazbek Matrix Batch v19.0.1.3.1 — Odoo 19 Enterprise
 
 ## Nuevo en v19.0.1.2.1: Menudeo/Mayoreo sin restricción de país
 - La tarifa del **carrito web** se determina por la suma de **piezas reales**, sin importar el país de la empresa del sitio (México, Chile u otro).
@@ -62,7 +62,7 @@
 ## PASOS IMPORTANTES EN STAGING
 1. Sustituye la carpeta anterior `yazbek_variant_matrix_batch` por la de este ZIP, sin dejar dos versiones del módulo.
 2. **DESACTIVA EN STAGING** la acción automática `WEB - Recalcular tarifa al cambiar cantidad` (solo después de dejar disponible esta versión en staging). Si mantienes ambas activas, pueden competir o duplicar cálculos.
-3. Conserva las vistas QWeb que generan `#yazbek-variant-matrix-data` y `#yazbek-price-card`; retira el JS antiguo de los assets o editor web.
+3. Conserva la vista QWeb que genera `#yazbek-variant-matrix-data`. Para las tarjetas nuevas de v19.0.1.3.1, sigue MIGRACION_PRECIOS.md y desactiva la vista manual que genera `#yazbek-price-card` solamente en México; retira el JS antiguo de los assets o editor web.
 4. Reinicia/actualiza el módulo Odoo en staging: modo desarrollador → Apps → actualizar lista → Upgrade de "Yazbek - Matriz de variantes por lotes". Despliegue en Odoo.sh, luego recarga forzada Ctrl+Shift+R.
 5. Prueba 11 piezas en el carrito → agregar 1 = Mayoreo; quitar 1 = Menudeo; borrar una línea completa; cambiar cantidades en varias variantes; clientes «Descuento 14 %»; IVA, precios y total del pedido.
 6. Comprueba Network: `/yazbek/matrix/variants/batch` ~8 iniciales y **0** solicitudes de `/shop/change_pricelist` procedentes de esta cuadrícula. El JS base de Odoo puede emitir `get_combination_info`.

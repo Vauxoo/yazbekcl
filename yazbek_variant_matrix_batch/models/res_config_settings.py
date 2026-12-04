@@ -16,3 +16,7 @@ class ResConfigSettings(models.TransientModel):
     yazbek_matrix_sale_mode = fields.Selection(
         related="website_id.yazbek_matrix_sale_mode", readonly=False,
     )
+
+    yazbek_grouped_price_cards = fields.Boolean(
+        related="website_id.yazbek_grouped_price_cards", readonly=False,
+    )

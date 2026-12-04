@@ -6,3 +6,22 @@ html[data-yazbek-show-availability="0"] {
         display: none !important;
     }
 }
+
+// Scoped to the explicitly enabled product price container.
+.o_wsale_product_page .yazbek-native-price-hidden { display: none !important; }
+.yazbek-grouped-prices {
+    display: flex; flex-wrap: wrap; gap: 10px; max-width: 610px; width: 100%; margin-bottom: 1rem;
+    &[hidden] { display: none; }
+    .yazbek-price-group { flex: 1 1 240px; max-width: 305px; border: 1px solid #d7dee8; border-radius: 10px; overflow: hidden; background: white; color: #003478; }
+    .yazbek-price-group-title { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 14px; margin: 0; padding: 10px 4px; background: #e8eef6; }
+    .yazbek-price-dot { width: 15px; height: 15px; border-radius: 50%; background: conic-gradient(#ed5353, #f6d84c, #49ad71, #4287da, #a466d2, #ed5353); &.is-white { background: white; border: 1px solid #aab4bf; } }
+    .yazbek-price-tariffs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-tariff] { text-align: center; padding: 10px 4px; border-top: 3px solid transparent; background: #f3f6fa; min-width: 0; &:first-child { border-right: 1px solid #d7dee8; } &.is-active { border-top-color: #003478; background: white; } &.is-loading { opacity: .65; } span { display: block; } }
+    .yazbek-tariff-title { font-size: 13px; font-weight: 700; }
+    .yazbek-tariff-range, .yazbek-price-unit, .yazbek-price-from { font-size: 11px; }
+    .yazbek-tariff-range { min-height: 32px; }
+    .yazbek-price-amount { font-size: 21px; font-weight: 700; overflow-wrap: anywhere; }
+    .yazbek-your-price { font-size: 11px; margin-top: 6px; &[hidden] { display: none; } }
+    .yazbek-price-tax { text-align: center; border-top: 1px solid #d7dee8; padding: 8px 4px; font-size: 11px; }
+    @media (max-width: 575px) { .yazbek-price-group { max-width: 100%; } }
+}
