@@ -1,7 +1,7 @@
 {
     "name": "Yazbek - Matriz de variantes por lotes",
     "summary": "Matriz eCommerce por lotes, tarifas y modalidades de compra por sitio",
-    "version": "19.0.1.3.2",
+    "version": "19.0.1.3.3",
     "category": "Website/Website",
     "author": "Yazbek",
     "license": "LGPL-3",
