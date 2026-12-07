@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="redirect_form" name="Getnet redirect form">
+        <!-- Getnet creates an opaque, one-time checkout URL. No credential reaches the browser. -->
+        <form t-if="checkout_url" t-att-action="checkout_url" method="get"/>
+    </template>
+
+    <template id="getnet_confirmation_receipt" name="Getnet receipt on eCommerce confirmation"
+              inherit_id="website_sale.payment_confirmation_status">
+        <xpath expr="//div[@name='order_confirmation']" position="after">
+            <t t-set="getnet_tx" t-value="order.get_portal_last_transaction()"/>
+            <section t-if="getnet_tx and getnet_tx.provider_code == 'getnet' and getnet_tx.state == 'done'"
+                     class="card border-success mt-3" aria-live="polite">
+                <div class="card-body">
+                    <h5 class="card-title text-success mb-3">
+                        <i class="fa fa-check-circle me-2"/>Pago aprobado
+                    </h5>
+                    <p class="text-muted mb-3">Conserva estos datos como comprobante de tu pago.</p>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-5">Importe</dt>
+                        <dd class="col-sm-7">
+                            <span t-field="getnet_tx.amount"
+                                  t-options="{'widget': 'monetary', 'display_currency': getnet_tx.currency_id}"/>
+                        </dd>
+                        <dt class="col-sm-5">Orden</dt>
+                        <dd class="col-sm-7" t-out="order.name"/>
+                        <dt class="col-sm-5">Referencia de pago</dt>
+                        <dd class="col-sm-7" t-out="getnet_tx.reference"/>
+                        <t t-if="getnet_tx.getnet_authorization">
+                            <dt class="col-sm-5">Autorización</dt>
+                            <dd class="col-sm-7" t-out="getnet_tx.getnet_authorization"/>
+                        </t>
+                        <t t-if="getnet_tx.getnet_receipt">
+                            <dt class="col-sm-5">Comprobante Getnet</dt>
+                            <dd class="col-sm-7" t-out="getnet_tx.getnet_receipt"/>
+                        </t>
+                        <t t-if="getnet_tx.getnet_card_type or getnet_tx.getnet_card_brand">
+                            <dt class="col-sm-5">Tarjeta</dt>
+                            <dd class="col-sm-7">
+                                <span t-if="getnet_tx.getnet_card_type" t-out="getnet_tx.getnet_card_type"/>
+                                <span t-if="getnet_tx.getnet_card_brand" t-out="getnet_tx.getnet_card_brand"/>
+                            </dd>
+                        </t>
+                        <t t-if="getnet_tx.getnet_card_last_digits">
+                            <dt class="col-sm-5">Terminación</dt>
+                            <dd class="col-sm-7">•••• <t t-out="getnet_tx.getnet_card_last_digits"/></dd>
+                        </t>
+                    </dl>
+                </div>
+            </section>
+        </xpath>
+    </template>
+</odoo>
+

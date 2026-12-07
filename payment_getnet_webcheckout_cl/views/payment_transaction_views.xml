@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="payment_transaction_form_getnet_cl" model="ir.ui.view">
+        <field name="name">payment.transaction.form.getnet.cl</field>
+        <field name="model">payment.transaction</field>
+        <field name="inherit_id" ref="payment.payment_transaction_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_getnet_retry_postprocessing" type="object"
+                        string="Reintentar posprocesamiento" groups="base.group_system"
+                        invisible="provider_code != 'getnet' or state != 'done'"/>
+            </xpath>
+            <group name="transaction_details" position="after">
+                <group string="Getnet Web Checkout Chile" invisible="provider_code != 'getnet'">
+                    <field name="getnet_request_id" string="ID de sesión"/>
+                    <field name="getnet_reference" string="Referencia de comercio"/>
+                    <field name="getnet_internal_reference" string="Referencia interna Getnet"/>
+                    <field name="getnet_receipt" string="Comprobante Getnet"/>
+                    <field name="getnet_authorization" string="Autorización"/>
+                    <field name="getnet_response_code" string="Código de respuesta"/>
+                    <field name="getnet_card_type" string="Tipo de tarjeta"/>
+                    <field name="getnet_card_brand" string="Marca de tarjeta"/>
+                    <field name="getnet_card_last_digits" string="Últimos cuatro dígitos"/>
+                </group>
+                <group string="Auditoría Getnet Chile" groups="base.group_system"
+                       invisible="provider_code != 'getnet'">
+                    <field name="getnet_audit_json" nolabel="1" colspan="2"/>
+                </group>
+            </group>
+        </field>
+    </record>
+</odoo>
