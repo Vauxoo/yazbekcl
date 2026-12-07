@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="getnet_checkout_option" name="Getnet Chile checkout presentation"
+              inherit_id="payment.method_form">
+        <xpath expr="//label[@t-out='pm_sudo.name']" position="replace">
+            <div t-if="provider_sudo.code == 'getnet'" class="d-flex flex-column align-items-start gap-1">
+                <label class="o_payment_option_label mb-0 text-break"
+                       t-attf-for="o_payment_method_{{pm_sudo.id}}">
+                    Tarjeta de crédito, débito o prepago.
+                </label>
+                <img src="https://banco.santander.cl/uploads/000/029/870/0620f532-9fc9-4248-b99e-78bae9f13e1d/original/Logo_WebCheckout_Getnet.svg"
+                     alt="Getnet Web Checkout" style="width: 115px; max-width: 100%; height: auto;"/>
+            </div>
+            <label t-else="" t-out="pm_sudo.name"
+                   class="o_payment_option_label mb-0 text-break"
+                   t-attf-for="o_payment_method_{{pm_sudo.id}}"/>
+        </xpath>
+        <xpath expr="//div[t[@t-out='provider_sudo.pre_msg']]" position="after">
+            <p t-if="provider_sudo.code == 'getnet'" class="w-100 mb-0 ms-4 small text-muted">
+                Paga seguro todo lo que necesitas con Getnet utilizando tus tarjetas de crédito,
+                débito y prepago, de todos los emisores nacionales e internacionales.
+            </p>
+        </xpath>
+    </template>
+</odoo>

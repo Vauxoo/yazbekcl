@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="payment_provider_getnet" model="payment.provider">
+        <field name="name">Getnet / Santander Web Checkout</field>
+        <field name="code">getnet</field>
+        <field name="module_id" ref="base.module_payment_getnet_webcheckout_cl"/>
+        <field name="payment_method_ids" eval="[Command.link(ref('payment.payment_method_card'))]"/>
+    </record>
+    <!-- `card` is Odoo's shared card method; it becomes available through this provider. -->
+    <record id="payment.payment_method_card" model="payment.method">
+        <field name="active">True</field>
+        <field name="provider_ids" eval="[Command.link(ref('payment_getnet_webcheckout_cl.payment_provider_getnet'))]"/>
+    </record>
+</odoo>
+

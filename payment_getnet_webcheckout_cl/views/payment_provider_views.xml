@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="payment_provider_form_getnet" model="ir.ui.view">
+        <field name="name">Getnet payment provider form</field>
+        <field name="model">payment.provider</field>
+        <field name="inherit_id" ref="payment.payment_provider_form"/>
+        <field name="arch" type="xml">
+            <group name="provider_credentials" position="inside">
+                <group name="getnet_credentials" invisible="code != 'getnet'" groups="base.group_system">
+                    <field name="getnet_login"/>
+                    <field name="getnet_secret_key" password="True"/>
+                    <field name="getnet_test_url" placeholder="https://checkout.test.getnet.cl"/>
+                    <field name="getnet_production_url" placeholder="https://checkout.getnet.cl"/>
+                    <field name="getnet_session_expiration_minutes"/>
+                    <div class="text-muted" colspan="2">
+                        <span class="o_form_label">URL de notificación (webhook)</span>
+                        <br/>
+                        Configure <code>/payment/getnet/webhook</code> at Getnet using this Odoo site's public URL.
+                    </div>
+                </group>
+            </group>
+            <group name="provider_credentials" position="after">
+                <group name="getnet_publication" invisible="code != 'getnet'">
+                    <button
+                        name="action_toggle_is_published"
+                        string="Publicar en sitio web"
+                        type="object"
+                        class="btn-primary"
+                        invisible="is_published or state == 'disabled'"
+                    />
+                    <button
+                        name="action_toggle_is_published"
+                        string="Despublicar del sitio web"
+                        type="object"
+                        class="btn-secondary"
+                        invisible="not is_published"
+                    />
+                </group>
+            </group>
+        </field>
+    </record>
+</odoo>
+
